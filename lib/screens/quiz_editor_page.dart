@@ -63,21 +63,25 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
     final quizQuestions = <QuizQuestion>[];
     for (final q in _questions) {
       final text = q.question.text.trim();
-      final opt1 = q.opt1.text.trim();
+      final correctAns = q.opt1.text.trim();
       final opt2 = q.opt2.text.trim();
       final opt3 = q.opt3.text.trim();
       final opt4 = q.opt4.text.trim();
 
-      if (text.isNotEmpty && opt1.isNotEmpty && opt2.isNotEmpty) {
-        final options = [opt1, opt2];
+      if (text.isNotEmpty && correctAns.isNotEmpty && opt2.isNotEmpty) {
+        final options = [correctAns, opt2];
         if (opt3.isNotEmpty) options.add(opt3);
         if (opt4.isNotEmpty) options.add(opt4);
+
+        // Randomize option order so the correct answer isn't always choice A
+        options.shuffle();
+        final correctIndex = options.indexOf(correctAns);
 
         quizQuestions.add(
           QuizQuestion(
             question: text,
             options: options,
-            correctAnswerIndex: q.correctIndex,
+            correctAnswerIndex: correctIndex,
           ),
         );
       }

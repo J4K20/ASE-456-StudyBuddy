@@ -23,7 +23,7 @@ class AuthService {
         return null;
       }
       return jsonDecode(res.body)['error'] as String? ?? 'Something went wrong';
-    } catch (_) {
+    } catch (e) {
       return 'Could not reach server';
     }
   }

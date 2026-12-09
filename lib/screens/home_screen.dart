@@ -5,6 +5,7 @@ import 'set_page.dart';
 import '../widgets/set_list.dart';
 import 'set_editor.dart';
 import 'profile.dart';
+import 'upload_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -22,9 +23,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _sets = SetService.getSets();
+    SetService.changes.addListener(_reloadSets);
   }
 
   void dispose() {
+    SetService.changes.removeListener(_reloadSets);
     _searchController.dispose();
     super.dispose();
   }
@@ -144,7 +147,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     ElevatedButton(
                       onPressed: () {
-                        Navigator.pushNamed(context, '/pdf-convert');
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const UploadScreen(),
+                          ),
+                        );
                       },
                       style: ElevatedButton.styleFrom(
                         shape: RoundedRectangleBorder(

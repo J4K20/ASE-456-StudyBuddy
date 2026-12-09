@@ -12,8 +12,8 @@ dependencies:
   mongo_dart: ^0.10.10
   shelf: ^1.4.2
   shelf_router: ^1.1.2
+  http: ^1.2.2
 
 dev_dependencies:
-  http: ^1.2.2
   lints: ^6.0.0
   test: ^1.25.6

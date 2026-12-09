@@ -17,6 +17,19 @@ class _SetPageState extends State<SetPage> {
   void initState() {
     super.initState();
     _sets = SetService.getSets();
+    SetService.changes.addListener(_reloadSets);
+  }
+
+  @override
+  void dispose() {
+    SetService.changes.removeListener(_reloadSets);
+    super.dispose();
+  }
+
+  void _reloadSets() {
+    setState(() {
+      _sets = SetService.getSets();
+    });
   }
 
   @override

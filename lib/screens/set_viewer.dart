@@ -2,6 +2,7 @@ import 'package:flip_card/flip_card.dart';
 import 'package:flutter/material.dart';
 
 import '../set_service.dart';
+import 'set_editor.dart';
 
 class SetViewerPage extends StatefulWidget {
   final String setId;
@@ -15,6 +16,7 @@ class SetViewerPage extends StatefulWidget {
 
 class _SetViewerPageState extends State<SetViewerPage> {
   late Future<Map<String, dynamic>> _set;
+  late String _title = widget.title;
   int _page = 0;
 
   Widget _side(String label, String text) {
@@ -44,12 +46,47 @@ class _SetViewerPageState extends State<SetViewerPage> {
   void initState() {
     super.initState();
     _set = SetService.getSet(widget.setId);
+    SetService.changes.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    SetService.changes.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() {
+    setState(() {
+      _page = 0;
+      _set = SetService.getSet(widget.setId);
+    });
+    _set.then((set) {
+      if (mounted) setState(() => _title = set['title']);
+    });
+  }
+
+  Future<void> _edit() async {
+    final set = await _set;
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => SetEditorPage(set: set)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(_title),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.edit),
+            tooltip: 'Edit set',
+            onPressed: _edit,
+          ),
+        ],
+      ),
       body: FutureBuilder<Map<String, dynamic>>(
         future: _set,
         builder: (context, snapshot) {
@@ -69,6 +106,7 @@ class _SetViewerPageState extends State<SetViewerPage> {
             children: [
               Expanded(
                 child: PageView.builder(
+                  key: ValueKey(_set),
                   itemCount: cards.length,
                   onPageChanged: (i) {
                     setState(() {

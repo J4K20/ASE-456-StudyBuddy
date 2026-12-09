@@ -24,6 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _sets = SetService.getSets();
   }
 
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -291,7 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: const Text('Flashcard Deck'),
                 onTap: () async {
                   Navigator.pop(context);
-                  final created = await Navigator.push(
+                  await Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (context) => const SetEditorPage(),

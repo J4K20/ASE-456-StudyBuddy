@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'screens/auth_page.dart';
+import 'screens/note_editor.dart';
+import 'screens/notes_list_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -17,6 +19,10 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
       home: const AuthPage(),
+      routes: {
+        '/notes': (context) => const NotesListPage(),
+        '/notes/create': (context) => const NoteEditorPage(),
+      },
     );
   }
 }

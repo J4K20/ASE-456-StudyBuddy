@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../quiz_service.dart';
@@ -12,24 +14,45 @@ class QuizRunnerPage extends StatefulWidget {
 }
 
 class _QuizRunnerPageState extends State<QuizRunnerPage> {
+  late List<QuizQuestion> _shuffledQuestions;
   int _currentIndex = 0;
   int _score = 0;
   int? _selectedOptionIndex;
   bool _answered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareQuestions();
+  }
+
+  void _prepareQuestions() {
+    final random = Random();
+    _shuffledQuestions = widget.quiz.questions.map((q) {
+      final originalCorrectText = q.options[q.correctAnswerIndex];
+      final optionsCopy = List<String>.from(q.options)..shuffle(random);
+      final newCorrectIndex = optionsCopy.indexOf(originalCorrectText);
+      return QuizQuestion(
+        question: q.question,
+        options: optionsCopy,
+        correctAnswerIndex: newCorrectIndex,
+      );
+    }).toList()..shuffle(random);
+  }
 
   void _selectOption(int index) {
     if (_answered) return;
     setState(() {
       _selectedOptionIndex = index;
       _answered = true;
-      if (index == widget.quiz.questions[_currentIndex].correctAnswerIndex) {
+      if (index == _shuffledQuestions[_currentIndex].correctAnswerIndex) {
         _score++;
       }
     });
   }
 
   void _nextQuestion() {
-    if (_currentIndex < widget.quiz.questions.length - 1) {
+    if (_currentIndex < _shuffledQuestions.length - 1) {
       setState(() {
         _currentIndex++;
         _selectedOptionIndex = null;
@@ -41,7 +64,7 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
   }
 
   void _showResultsDialog() {
-    final total = widget.quiz.questions.length;
+    final total = _shuffledQuestions.length;
     final percentage = total > 0 ? ((_score / total) * 100).round() : 0;
 
     showDialog(
@@ -74,6 +97,7 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
               onPressed: () {
                 Navigator.pop(context);
                 setState(() {
+                  _prepareQuestions();
                   _currentIndex = 0;
                   _score = 0;
                   _selectedOptionIndex = null;
@@ -97,15 +121,15 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.quiz.questions.isEmpty) {
+    if (_shuffledQuestions.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.quiz.title)),
         body: const Center(child: Text('This quiz has no questions.')),
       );
     }
 
-    final currentQuestion = widget.quiz.questions[_currentIndex];
-    final total = widget.quiz.questions.length;
+    final currentQuestion = _shuffledQuestions[_currentIndex];
+    final total = _shuffledQuestions.length;
 
     return Scaffold(
       appBar: AppBar(

@@ -408,7 +408,9 @@ void main() async {
   final env = DotEnv(includePlatformEnvironment: true)..load();
   openAiKey = env['OPENAI_API_KEY']!;
 
-  final db = await Db.create(env['MONGODB_URI']!);
+  final db = await Db.create(
+    Platform.environment['MONGODB_URI'] ?? env['MONGODB_URI']!,
+  );
   await db.open();
   users = db.collection('users');
   sets = db.collection('sets');
@@ -418,6 +420,7 @@ void main() async {
       .addMiddleware(logRequests())
       .addMiddleware(_cors())
       .addHandler(_router.call);
-  final server = await serve(handler, InternetAddress.anyIPv4, 8080);
+  final port = int.parse(Platform.environment['PORT'] ?? '8080');
+  final server = await serve(handler, InternetAddress.anyIPv4, port);
   print('Server listening on port ${server.port}');
 }

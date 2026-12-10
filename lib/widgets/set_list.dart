@@ -1,61 +1,88 @@
 import 'package:flutter/material.dart';
 
+import '../note_service.dart';
+import '../quiz_service.dart';
+import '../screens/note_editor.dart';
+import '../screens/quiz_runner_page.dart';
 import '../screens/set_viewer.dart';
 import '../set_service.dart';
+import '../study_item.dart';
+import 'swipe_to_delete.dart';
 
 class SetList extends StatelessWidget {
-  final Future<List<dynamic>> sets;
+  final Future<List<StudyItem>> items;
 
-  const SetList({super.key, required this.sets});
+  final int? limit;
 
-  Future<bool> _confirmDelete(BuildContext context, dynamic set) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete set?'),
-        content: Text('"${set['title']}" will be deleted for good.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return false;
+  final String? emptyText;
 
-    try {
-      await SetService.deleteSet(set['id']);
-      return true;
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not delete set: $e')));
-      }
-      return false;
+  const SetList({super.key, required this.items, this.limit, this.emptyText});
+
+  static const _typeNames = {
+    StudyItemType.set: 'flashcard set',
+    StudyItemType.note: 'note',
+    StudyItemType.quiz: 'quiz',
+  };
+
+  static const icons = {
+    StudyItemType.set: Icons.style,
+    StudyItemType.note: Icons.note_alt,
+    StudyItemType.quiz: Icons.quiz,
+  };
+  static const colors = {
+    StudyItemType.set: Colors.orange,
+    StudyItemType.note: Colors.blue,
+    StudyItemType.quiz: Colors.green,
+  };
+
+  Future<void> _delete(StudyItem item) async {
+    switch (item.type) {
+      case StudyItemType.set:
+        await SetService.deleteSet(item.id);
+      case StudyItemType.note:
+        await NoteService.deleteNote(item.id);
+      case StudyItemType.quiz:
+        await QuizService.deleteQuiz(item.id);
+    }
+  }
+
+  static void open(BuildContext context, StudyItem item) {
+    final Widget page = switch (item.type) {
+      StudyItemType.set => SetViewerPage(setId: item.id, title: item.title),
+      StudyItemType.note => NoteEditorPage(note: item.source as Note),
+      StudyItemType.quiz => QuizRunnerPage(quiz: item.source as Quiz),
+    };
+    Navigator.push(context, MaterialPageRoute(builder: (context) => page));
+  }
+
+  String _subtitle(StudyItem item) {
+    switch (item.type) {
+      case StudyItemType.set:
+        return 'Flashcards';
+      case StudyItemType.note:
+        return 'Note';
+      case StudyItemType.quiz:
+        final count = (item.source as Quiz).questions.length;
+        return 'Quiz · $count question${count == 1 ? '' : 's'}';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<dynamic>>(
-      future: sets,
+    return FutureBuilder<List<StudyItem>>(
+      future: items,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return const Text('Could not load sets');
+          return const Text('Could not load your study material');
         }
 
-        final data = snapshot.data!;
+        var data = snapshot.data!;
+        if (limit != null) data = data.take(limit!).toList();
         if (data.isEmpty) {
-          return const Text('No study sets yet');
+          return Text(emptyText ?? 'No sets, notes or quizzes yet');
         }
 
         return ListView.builder(
@@ -63,24 +90,14 @@ class SetList extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           itemCount: data.length,
           itemBuilder: (context, index) {
-            final set = data[index];
-            final title = set['title'] as String;
-            final isPublic = set['public'] as bool? ?? false;
+            final item = data[index];
+            final color = colors[item.type]!;
 
-            return Dismissible(
-              key: ValueKey(set['id']),
-              direction: DismissDirection.endToStart,
-              confirmDismiss: (_) => _confirmDelete(context, set),
-              background: Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                alignment: Alignment.centerRight,
-                decoration: BoxDecoration(
-                  color: Colors.red,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.delete, color: Colors.white),
-              ),
+            return SwipeToDelete(
+              itemKey: ValueKey('${item.type.name}-${item.id}'),
+              kind: _typeNames[item.type]!,
+              title: item.title,
+              onDelete: () => _delete(item),
               child: Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 shape: RoundedRectangleBorder(
@@ -88,38 +105,27 @@ class SetList extends StatelessWidget {
                 ),
                 child: ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: Colors.blue.shade100,
-                    child: Icon(
-                      index == 0
-                          ? Icons.note
-                          : (index == 1 ? Icons.style : Icons.quiz),
-                      color: Colors.blue.shade800,
-                    ),
+                    backgroundColor: color.shade100,
+                    child: Icon(icons[item.type], color: color.shade800),
                   ),
                   title: Text(
-                    title,
+                    item.title,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
+                  subtitle: Text(_subtitle(item)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        isPublic ? Icons.public : Icons.lock,
-                        size: 18,
-                        color: Colors.grey,
-                      ),
+                      if (item.isPublic case final isPublic?)
+                        Icon(
+                          isPublic ? Icons.public : Icons.lock,
+                          size: 18,
+                          color: Colors.grey,
+                        ),
                       const Icon(Icons.chevron_right),
                     ],
                   ),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            SetViewerPage(setId: set['id'], title: title),
-                      ),
-                    );
-                  },
+                  onTap: () => open(context, item),
                 ),
               ),
             );

@@ -5,25 +5,49 @@ import '../set_service.dart';
 import 'quiz_runner_page.dart';
 
 class QuizEditorPage extends StatefulWidget {
-  const QuizEditorPage({super.key});
+  final Quiz? quiz;
+
+  const QuizEditorPage({super.key, this.quiz});
 
   @override
   State<QuizEditorPage> createState() => _QuizEditorPageState();
 }
 
-class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProviderStateMixin {
+class _QuizEditorPageState extends State<QuizEditorPage>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late Future<List<dynamic>> _setsFuture;
 
-  // Manual creation state
   final _titleController = TextEditingController();
-  final List<_ManualQuestion> _questions = [_ManualQuestion()];
+  final List<_ManualQuestion> _questions = [];
+  bool _isPublic = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _setsFuture = SetService.getSets();
+
+    final quiz = widget.quiz;
+    if (quiz != null) {
+      _titleController.text = quiz.title;
+      _isPublic = quiz.public;
+      for (final q in quiz.questions) {
+        final others = [
+          for (var i = 0; i < q.options.length; i++)
+            if (i != q.correctAnswerIndex) q.options[i],
+        ];
+        final manual = _ManualQuestion();
+        manual.question.text = q.question;
+        manual.opt1.text = q.options[q.correctAnswerIndex];
+        final wrong = [manual.opt2, manual.opt3, manual.opt4];
+        for (var i = 0; i < others.length && i < wrong.length; i++) {
+          wrong[i].text = others[i];
+        }
+        _questions.add(manual);
+      }
+    }
+    if (_questions.isEmpty) _questions.add(_ManualQuestion());
   }
 
   @override
@@ -51,7 +75,7 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
     }
   }
 
-  void _saveManualQuiz() {
+  Future<void> _saveManualQuiz() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -73,7 +97,6 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
         if (opt3.isNotEmpty) options.add(opt3);
         if (opt4.isNotEmpty) options.add(opt4);
 
-        // Randomize option order so the correct answer isn't always choice A
         options.shuffle();
         final correctIndex = options.indexOf(correctAns);
 
@@ -89,8 +112,32 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
 
     if (quizQuestions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add at least one valid question with options')),
+        const SnackBar(
+          content: Text('Add at least one valid question with options'),
+        ),
       );
+      return;
+    }
+
+    final existing = widget.quiz;
+    if (existing != null) {
+      final updated = Quiz(
+        id: existing.id,
+        title: title,
+        questions: quizQuestions,
+        createdAt: existing.createdAt,
+        public: _isPublic,
+      );
+      try {
+        await QuizService.updateQuiz(updated);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not save quiz: $e')));
+        return;
+      }
+      if (!mounted) return;
+      Navigator.pop(context, updated);
       return;
     }
 
@@ -99,9 +146,11 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
       title: title,
       questions: quizQuestions,
       createdAt: DateTime.now(),
+      public: _isPublic,
     );
 
-    QuizService.saveQuiz(quiz);
+    await QuizService.saveQuiz(quiz);
+    if (!mounted) return;
     Navigator.pop(context, true);
   }
 
@@ -115,34 +164,159 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
     try {
       final fullSet = await SetService.getSet(setSummary['id']);
       if (!mounted) return;
-      Navigator.pop(context); // close loading
+      Navigator.pop(context);
 
       final cards = (fullSet['cards'] as List<dynamic>? ?? []);
       if (cards.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Selected study set has no cards to generate a quiz from.')),
+          const SnackBar(
+            content: Text(
+              'Selected study set has no cards to generate a quiz from.',
+            ),
+          ),
         );
         return;
       }
 
-      final quiz = QuizService.generateQuizFromSet(fullSet);
+      final quiz = await QuizService.generateQuizFromSet(fullSet);
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (context) => QuizRunnerPage(quiz: quiz),
-        ),
+        MaterialPageRoute(builder: (context) => QuizRunnerPage(quiz: quiz)),
       );
     } catch (_) {
       if (!mounted) return;
-      Navigator.pop(context); // close loading
+      Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Failed to load study set.')),
       );
     }
   }
 
+  Widget _buildManualForm() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        TextField(
+          controller: _titleController,
+          decoration: const InputDecoration(
+            labelText: 'Quiz Title',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 16),
+        DropdownButtonFormField<bool>(
+          initialValue: _isPublic,
+          decoration: const InputDecoration(
+            labelText: 'Visibility',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: false,
+              child: Row(
+                children: [
+                  Icon(Icons.lock, size: 18),
+                  SizedBox(width: 8),
+                  Text('Private'),
+                ],
+              ),
+            ),
+            DropdownMenuItem(
+              value: true,
+              child: Row(
+                children: [
+                  Icon(Icons.public, size: 18),
+                  SizedBox(width: 8),
+                  Text('Public'),
+                ],
+              ),
+            ),
+          ],
+          onChanged: (value) {
+            if (value != null) setState(() => _isPublic = value);
+          },
+        ),
+        const SizedBox(height: 16),
+        for (var i = 0; i < _questions.length; i++)
+          Card(
+            margin: const EdgeInsets.only(bottom: 16),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Question ${i + 1}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      const Spacer(),
+                      if (_questions.length > 1)
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => _removeManualQuestion(i),
+                        ),
+                    ],
+                  ),
+                  TextField(
+                    controller: _questions[i].question,
+                    decoration: const InputDecoration(
+                      labelText: 'Question Prompt',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _questions[i].opt1,
+                    decoration: const InputDecoration(
+                      labelText: 'Option 1 (Correct Answer)',
+                    ),
+                  ),
+                  TextField(
+                    controller: _questions[i].opt2,
+                    decoration: const InputDecoration(labelText: 'Option 2'),
+                  ),
+                  TextField(
+                    controller: _questions[i].opt3,
+                    decoration: const InputDecoration(
+                      labelText: 'Option 3 (Optional)',
+                    ),
+                  ),
+                  TextField(
+                    controller: _questions[i].opt4,
+                    decoration: const InputDecoration(
+                      labelText: 'Option 4 (Optional)',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        OutlinedButton.icon(
+          onPressed: _addManualQuestion,
+          icon: const Icon(Icons.add),
+          label: const Text('Add Question'),
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton(
+          onPressed: _saveManualQuiz,
+          style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(14)),
+          child: Text(widget.quiz == null ? 'Save Quiz' : 'Save Changes'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.quiz != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Edit Quiz')),
+        body: _buildManualForm(),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Create Quiz'),
@@ -157,7 +331,6 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
       body: TabBarView(
         controller: _tabController,
         children: [
-          // Tab 1: Generate from Flashcard Set
           FutureBuilder<List<dynamic>>(
             future: _setsFuture,
             builder: (context, snapshot) {
@@ -167,7 +340,9 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
               final sets = snapshot.data ?? [];
               if (sets.isEmpty) {
                 return const Center(
-                  child: Text('No study sets found. Create a flashcard deck first!'),
+                  child: Text(
+                    'No study sets found. Create a flashcard deck first!',
+                  ),
                 );
               }
               return ListView.builder(
@@ -193,78 +368,7 @@ class _QuizEditorPageState extends State<QuizEditorPage> with SingleTickerProvid
             },
           ),
 
-          // Tab 2: Manual Quiz Creator
-          ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              TextField(
-                controller: _titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Quiz Title',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              for (var i = 0; i < _questions.length; i++)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              'Question ${i + 1}',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const Spacer(),
-                            if (_questions.length > 1)
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () => _removeManualQuestion(i),
-                              ),
-                          ],
-                        ),
-                        TextField(
-                          controller: _questions[i].question,
-                          decoration: const InputDecoration(labelText: 'Question Prompt'),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _questions[i].opt1,
-                          decoration: const InputDecoration(labelText: 'Option 1 (Correct Answer)'),
-                        ),
-                        TextField(
-                          controller: _questions[i].opt2,
-                          decoration: const InputDecoration(labelText: 'Option 2'),
-                        ),
-                        TextField(
-                          controller: _questions[i].opt3,
-                          decoration: const InputDecoration(labelText: 'Option 3 (Optional)'),
-                        ),
-                        TextField(
-                          controller: _questions[i].opt4,
-                          decoration: const InputDecoration(labelText: 'Option 4 (Optional)'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              OutlinedButton.icon(
-                onPressed: _addManualQuestion,
-                icon: const Icon(Icons.add),
-                label: const Text('Add Question'),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _saveManualQuiz,
-                style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(14)),
-                child: const Text('Save Quiz'),
-              ),
-            ],
-          ),
+          _buildManualForm(),
         ],
       ),
     );

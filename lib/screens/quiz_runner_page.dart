@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../auth_service.dart';
 import '../quiz_service.dart';
+import 'quiz_editor_page.dart';
 
 class QuizRunnerPage extends StatefulWidget {
   final Quiz quiz;
@@ -12,6 +14,8 @@ class QuizRunnerPage extends StatefulWidget {
 }
 
 class _QuizRunnerPageState extends State<QuizRunnerPage> {
+  late Quiz _quiz = widget.quiz;
+  bool _saved = false;
   int _currentIndex = 0;
   int _score = 0;
   int? _selectedOptionIndex;
@@ -22,14 +26,14 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
     setState(() {
       _selectedOptionIndex = index;
       _answered = true;
-      if (index == widget.quiz.questions[_currentIndex].correctAnswerIndex) {
+      if (index == _quiz.questions[_currentIndex].correctAnswerIndex) {
         _score++;
       }
     });
   }
 
   void _nextQuestion() {
-    if (_currentIndex < widget.quiz.questions.length - 1) {
+    if (_currentIndex < _quiz.questions.length - 1) {
       setState(() {
         _currentIndex++;
         _selectedOptionIndex = null;
@@ -41,7 +45,7 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
   }
 
   void _showResultsDialog() {
-    final total = widget.quiz.questions.length;
+    final total = _quiz.questions.length;
     final percentage = total > 0 ? ((_score / total) * 100).round() : 0;
 
     showDialog(
@@ -49,22 +53,27 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
       barrierDismissible: false,
       builder: (context) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: const Text('Quiz Complete! 🎉', textAlign: TextAlign.center),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 'Score: $_score / $total ($percentage%)',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 12),
               Text(
                 percentage >= 80
                     ? 'Outstanding job! Keep up the great work!'
                     : percentage >= 50
-                        ? 'Good effort! Review your cards and try again.'
-                        : 'Don\'t give up! Study the set and retry.',
+                    ? 'Good effort! Review your cards and try again.'
+                    : 'Don\'t give up! Study the set and retry.',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -95,22 +104,64 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
     );
   }
 
+  Future<void> _edit() async {
+    final updated = await Navigator.push<Quiz>(
+      context,
+      MaterialPageRoute(builder: (context) => QuizEditorPage(quiz: _quiz)),
+    );
+    if (updated == null) return;
+    setState(() {
+      _quiz = updated;
+      _currentIndex = 0;
+      _score = 0;
+      _selectedOptionIndex = null;
+      _answered = false;
+    });
+  }
+
+  Future<void> _saveCopy() async {
+    await QuizService.saveQuiz(
+      Quiz(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        title: _quiz.title,
+        questions: _quiz.questions,
+        createdAt: DateTime.now(),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _saved = true);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Saved to your library')));
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (widget.quiz.questions.isEmpty) {
+    final editButton = AuthService.owns(_quiz.ownerId)
+        ? IconButton(
+            icon: const Icon(Icons.edit),
+            tooltip: 'Edit quiz',
+            onPressed: _edit,
+          )
+        : IconButton(
+            icon: Icon(
+              _saved ? Icons.bookmark_added : Icons.bookmark_add_outlined,
+            ),
+            tooltip: _saved ? 'Saved' : 'Save to your library',
+            onPressed: _saved ? null : _saveCopy,
+          );
+
+    if (_quiz.questions.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: Text(widget.quiz.title)),
+        appBar: AppBar(title: Text(_quiz.title), actions: [editButton]),
         body: const Center(child: Text('This quiz has no questions.')),
       );
     }
 
-    final currentQuestion = widget.quiz.questions[_currentIndex];
-    final total = widget.quiz.questions.length;
+    final currentQuestion = _quiz.questions[_currentIndex];
+    final total = _quiz.questions.length;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.quiz.title),
-      ),
+      appBar: AppBar(title: Text(_quiz.title), actions: [editButton]),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -119,7 +170,9 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
             LinearProgressIndicator(
               value: (_currentIndex + 1) / total,
               backgroundColor: Colors.grey.shade300,
-              valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).primaryColor),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                Theme.of(context).primaryColor,
+              ),
             ),
             const SizedBox(height: 16),
             Row(
@@ -127,23 +180,34 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
               children: [
                 Text(
                   'Question ${_currentIndex + 1} of $total',
-                  style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    color: Colors.grey,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   'Score: $_score',
-                  style: const TextStyle(color: Colors.deepPurple, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    color: Colors.deepPurple,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
             Card(
               elevation: 3,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: Text(
                   currentQuestion.question,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -175,9 +239,17 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: btnColor,
-                        side: BorderSide(color: borderColor, width: _answered && (isCorrect || isSelected) ? 2 : 1),
-                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        side: BorderSide(
+                          color: borderColor,
+                          width: _answered && (isCorrect || isSelected) ? 2 : 1,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 16,
+                          horizontal: 16,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                         alignment: Alignment.centerLeft,
                       ),
                       onPressed: () => _selectOption(index),
@@ -186,7 +258,10 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
                           Expanded(
                             child: Text(
                               optionText,
-                              style: const TextStyle(fontSize: 16, color: Colors.black87),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                color: Colors.black87,
+                              ),
                             ),
                           ),
                           if (_answered && isCorrect)
@@ -204,7 +279,9 @@ class _QuizRunnerPageState extends State<QuizRunnerPage> {
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
                 onPressed: _nextQuestion,
                 child: Text(

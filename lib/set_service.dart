@@ -6,8 +6,6 @@ import 'package:http/http.dart' as http;
 import 'auth_service.dart';
 
 class SetService {
-  // Bumped after a set is created, updated or deleted so every set list can
-  // reload.
   static final changes = ValueNotifier<int>(0);
 
   static final List<Map<String, dynamic>> _localSets = [

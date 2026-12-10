@@ -1,5 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:study_buddy/set_service.dart';
+import 'package:study_buddy/study_item.dart';
 
 import 'set_page.dart';
 import '../widgets/set_list.dart';
@@ -17,26 +19,105 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedFilter = 'All';
-  late Future<List<dynamic>> _sets;
+  late Future<List<StudyItem>> _items;
+  Timer? _searchDebounce;
+  Future<List<StudyItem>>? _searchResults;
+
+  static const _filterTypes = {
+    'All': null,
+    'Flashcards': StudyItemType.set,
+    'Quizzes': StudyItemType.quiz,
+  };
 
   @override
   void initState() {
     super.initState();
-    _sets = SetService.getSets();
-    SetService.changes.addListener(_reloadSets);
+    _items = StudyLibrary.load();
+    StudyLibrary.changes.addListener(_reloadSets);
   }
 
   @override
   void dispose() {
-    SetService.changes.removeListener(_reloadSets);
+    StudyLibrary.changes.removeListener(_reloadSets);
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
   void _reloadSets() {
     setState(() {
-      _sets = SetService.getSets();
+      _items = StudyLibrary.load();
     });
+  }
+
+  void _scheduleSearch() {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), _runSearch);
+    setState(() {});
+  }
+
+  void _runSearch() {
+    final query = _searchController.text.trim();
+    setState(() {
+      _searchResults = query.isEmpty
+          ? null
+          : StudyLibrary.search(query, type: _filterTypes[_selectedFilter]);
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() => _searchResults = null);
+  }
+
+  Widget _buildSearchResults() {
+    return FutureBuilder<List<StudyItem>>(
+      future: _searchResults,
+      builder: (context, snapshot) {
+        Widget content;
+        if (snapshot.connectionState != ConnectionState.done) {
+          content = const LinearProgressIndicator();
+        } else if (snapshot.hasError) {
+          content = const ListTile(
+            title: Text('Search needs a connection to the server'),
+          );
+        } else if (snapshot.data!.isEmpty) {
+          content = const ListTile(
+            title: Text('No matching flashcard sets or quizzes'),
+          );
+        } else {
+          content = Column(
+            children: [
+              for (final item in snapshot.data!)
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: SetList.colors[item.type]!.shade100,
+                    child: Icon(
+                      SetList.icons[item.type],
+                      color: SetList.colors[item.type]!.shade800,
+                    ),
+                  ),
+                  title: Text(item.title),
+                  subtitle: Text(
+                    '${item.type == StudyItemType.quiz ? 'Quiz' : 'Flashcards'}'
+                    ' · by ${item.ownerName ?? 'unknown'}',
+                  ),
+                  onTap: () => SetList.open(context, item),
+                ),
+            ],
+          );
+        }
+        return Card(
+          margin: const EdgeInsets.only(top: 8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: content,
+        );
+      },
+    );
   }
 
   @override
@@ -74,8 +155,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: TextField(
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: 'Search study sets, notes, or tags...',
+                      hintText: 'Search flashcard sets and quizzes...',
                       prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _searchController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.close),
+                              tooltip: 'Clear search',
+                              onPressed: _clearSearch,
+                            ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -84,17 +172,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         horizontal: 16,
                       ),
                     ),
-                    onChanged: (value) {
-                      setState(() {});
-                    },
+                    onChanged: (_) => _scheduleSearch(),
                   ),
                 ),
                 const SizedBox(width: 10),
                 DropdownButton<String>(
                   value: _selectedFilter,
-                  items: <String>['All', 'Recent', 'Popular', 'Public'].map((
-                    String value,
-                  ) {
+                  items: _filterTypes.keys.map((String value) {
                     return DropdownMenuItem<String>(
                       value: value,
                       child: Text(value),
@@ -102,14 +186,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   }).toList(),
                   onChanged: (newValue) {
                     if (newValue != null) {
-                      setState(() {
-                        _selectedFilter = newValue;
-                      });
+                      _selectedFilter = newValue;
+                      _runSearch();
                     }
                   },
                 ),
               ],
             ),
+            if (_searchResults != null) _buildSearchResults(),
             const SizedBox(height: 24),
 
             Card(
@@ -209,7 +293,7 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Your Study Sets',
+                  'Recent',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 TextButton(
@@ -225,7 +309,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
 
-            SetList(sets: _sets),
+            SetList(items: _items, limit: 3),
           ],
         ),
       ),

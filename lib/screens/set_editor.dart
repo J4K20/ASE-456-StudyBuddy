@@ -13,7 +13,6 @@ class _CardFields {
 }
 
 class SetEditorPage extends StatefulWidget {
-  // The set to edit, as returned by SetService.getSet. Null creates a new set.
   final Map<String, dynamic>? set;
 
   const SetEditorPage({super.key, this.set});

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../auth_service.dart';
-import '../set_service.dart';
+import '../study_item.dart';
+import '../widgets/set_list.dart';
 import 'auth_page.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -12,17 +13,29 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  late Future<List<dynamic>> _sets;
+  late Future<List<StudyItem>> _publicItems;
 
   @override
   void initState() {
     super.initState();
-    _sets = SetService.getSets();
+    _publicItems = _loadPublicItems();
+    StudyLibrary.changes.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    StudyLibrary.changes.removeListener(_reload);
+    super.dispose();
+  }
+
+  Future<List<StudyItem>> _loadPublicItems() async {
+    final items = await StudyLibrary.load();
+    return items.where((item) => item.isPublic == true).toList();
   }
 
   void _reload() {
     setState(() {
-      _sets = SetService.getSets();
+      _publicItems = _loadPublicItems();
     });
   }
 
@@ -46,17 +59,31 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ],
       ),
-      body: Padding(
+      body: ListView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${AuthService.currentUsername}',
-              style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
+        children: [
+          Text(
+            '${AuthService.currentUsername}',
+            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Shared publicly',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Other people can find these in search.',
+            style: TextStyle(color: Colors.grey),
+          ),
+          const SizedBox(height: 12),
+          SetList(
+            items: _publicItems,
+            emptyText:
+                'Nothing shared yet. Set a flashcard set or quiz to Public '
+                'to share it.',
+          ),
+        ],
       ),
     );
   }

@@ -1,4 +1,10 @@
+import 'dart:convert';
 import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import 'auth_service.dart';
 
 class QuizQuestion {
   final String question;
@@ -10,6 +16,18 @@ class QuizQuestion {
     required this.options,
     required this.correctAnswerIndex,
   });
+
+  factory QuizQuestion.fromJson(Map<String, dynamic> json) => QuizQuestion(
+    question: json['question'] ?? '',
+    options: List<String>.from(json['options'] ?? []),
+    correctAnswerIndex: json['correctAnswerIndex'] ?? 0,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'question': question,
+    'options': options,
+    'correctAnswerIndex': correctAnswerIndex,
+  };
 }
 
 class Quiz {
@@ -17,17 +35,34 @@ class Quiz {
   final String title;
   final List<QuizQuestion> questions;
   final DateTime createdAt;
+  final bool public;
+  final String? ownerId;
 
   Quiz({
     required this.id,
     required this.title,
     required this.questions,
     required this.createdAt,
+    this.public = false,
+    this.ownerId,
   });
+
+  factory Quiz.fromJson(Map<String, dynamic> json) => Quiz(
+    id: json['id'],
+    title: json['title'] ?? '',
+    questions: (json['questions'] as List? ?? [])
+        .map((q) => QuizQuestion.fromJson(q))
+        .toList(),
+    createdAt: DateTime.tryParse(json['createdAt'] ?? '') ?? DateTime.now(),
+    public: json['public'] ?? false,
+    ownerId: json['userId'],
+  );
 }
 
 class QuizService {
-  static final List<Quiz> _quizzes = [
+  static final changes = ValueNotifier<int>(0);
+
+  static final List<Quiz> _localQuizzes = [
     Quiz(
       id: 'sample-1',
       title: 'Sample Computer Science Quiz',
@@ -52,19 +87,68 @@ class QuizService {
     ),
   ];
 
-  static List<Quiz> getQuizzes() => List.unmodifiable(_quizzes);
-
-  static void saveQuiz(Quiz quiz) {
-    _quizzes.removeWhere((q) => q.id == quiz.id);
-    _quizzes.add(quiz);
+  static Future<List<Quiz>> getQuizzes() async {
+    try {
+      final res = await http
+          .get(
+            Uri.parse(
+              '${AuthService.baseUrl}/quizzes/${AuthService.currentUserId}',
+            ),
+          )
+          .timeout(const Duration(seconds: 2));
+      if (res.statusCode == 200) {
+        final list = jsonDecode(res.body) as List;
+        return list.map((q) => Quiz.fromJson(q)).toList();
+      }
+    } catch (_) {}
+    return List.unmodifiable(_localQuizzes);
   }
 
-  static void deleteQuiz(String id) {
-    _quizzes.removeWhere((q) => q.id == id);
+  static Future<void> saveQuiz(Quiz quiz) async {
+    _localQuizzes.add(quiz);
+
+    try {
+      await http
+          .post(
+            Uri.parse('${AuthService.baseUrl}/quizzes'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({
+              'userId': AuthService.currentUserId,
+              'title': quiz.title,
+              'questions': quiz.questions.map((q) => q.toJson()).toList(),
+              'public': quiz.public,
+            }),
+          )
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    changes.value++;
   }
 
-  /// Automatically generates multiple-choice quiz questions from a flashcard set.
-  static Quiz generateQuizFromSet(Map<String, dynamic> set) {
+  static Future<void> updateQuiz(Quiz quiz) async {
+    final res = await http.put(
+      Uri.parse('${AuthService.baseUrl}/quiz/${quiz.id}'),
+      headers: {'content-type': 'application/json'},
+      body: jsonEncode({
+        'title': quiz.title,
+        'questions': quiz.questions.map((q) => q.toJson()).toList(),
+        'public': quiz.public,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Server returned ${res.statusCode}');
+    }
+    changes.value++;
+  }
+
+  static Future<void> deleteQuiz(String id) async {
+    final res = await http.delete(Uri.parse('${AuthService.baseUrl}/quiz/$id'));
+    if (res.statusCode != 200) {
+      throw Exception('Server returned ${res.statusCode}');
+    }
+    changes.value++;
+  }
+
+  static Future<Quiz> generateQuizFromSet(Map<String, dynamic> set) async {
     final String title = '${set['title'] ?? 'Study Set'} Quiz';
     final List<dynamic> rawCards = set['cards'] ?? [];
     final Random random = Random();
@@ -83,13 +167,16 @@ class QuizService {
 
       if (qText.isEmpty || correctAns.isEmpty) continue;
 
-      // Pick up to 3 distractor answers from other cards
       final distractors = allAnswers.where((a) => a != correctAns).toList();
       distractors.shuffle(random);
       final chosenDistractors = distractors.take(3).toList();
 
-      // If not enough distractors from deck, add general fallback choices
-      final fallbackDistractors = ['None of the above', 'All of the above', 'True', 'False'];
+      final fallbackDistractors = [
+        'None of the above',
+        'All of the above',
+        'True',
+        'False',
+      ];
       for (final fallback in fallbackDistractors) {
         if (chosenDistractors.length >= 3) break;
         if (fallback != correctAns && !chosenDistractors.contains(fallback)) {
@@ -117,7 +204,7 @@ class QuizService {
       createdAt: DateTime.now(),
     );
 
-    saveQuiz(newQuiz);
+    await saveQuiz(newQuiz);
     return newQuiz;
   }
 }

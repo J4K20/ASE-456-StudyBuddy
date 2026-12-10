@@ -4,12 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class AuthService {
-  // Use http://localhost:8080 on web/desktop, and http://10.0.2.2:8080 on Android emulator
   static String get baseUrl =>
       kIsWeb ? 'http://localhost:8080' : 'http://10.0.2.2:8080';
 
   static String? currentUserId;
   static String? currentUsername;
+
+  static bool owns(String? ownerId) =>
+      ownerId == null || ownerId == currentUserId;
 
   static Future<String?> submit({
     required String username,
@@ -32,7 +34,6 @@ class AuthService {
       }
       return jsonDecode(res.body)['error'] as String? ?? 'Something went wrong';
     } catch (_) {
-      // Offline fallback: log in locally so testing works smoothly
       currentUserId = 'demo-user-123';
       currentUsername = username.isEmpty ? 'Student' : username;
       return null;

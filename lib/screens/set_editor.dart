@@ -13,7 +13,9 @@ class _CardFields {
 }
 
 class SetEditorPage extends StatefulWidget {
-  const SetEditorPage({super.key});
+  final Map<String, dynamic>? set;
+
+  const SetEditorPage({super.key, this.set});
 
   @override
   State<SetEditorPage> createState() => _SetEditorPageState();
@@ -22,9 +24,27 @@ class SetEditorPage extends StatefulWidget {
 class _SetEditorPageState extends State<SetEditorPage> {
   final _titleController = TextEditingController();
 
-  final List<_CardFields> _cards = [_CardFields()];
+  final List<_CardFields> _cards = [];
   bool _saving = false;
   bool _isPublic = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final set = widget.set;
+    if (set != null) {
+      _titleController.text = set['title'] ?? '';
+      _isPublic = set['public'] ?? false;
+      for (final card in set['cards'] as List) {
+        _cards.add(
+          _CardFields()
+            ..question.text = card['question'] ?? ''
+            ..answer.text = card['answer'] ?? '',
+        );
+      }
+    }
+    if (_cards.isEmpty) _cards.add(_CardFields());
+  }
 
   @override
   void dispose() {
@@ -75,7 +95,18 @@ class _SetEditorPageState extends State<SetEditorPage> {
     }
 
     setState(() => _saving = true);
-    await SetService.createSet(title, _isPublic, cards);
+    try {
+      final set = widget.set;
+      if (set == null) {
+        await SetService.createSet(title, _isPublic, cards);
+      } else {
+        await SetService.updateSet(set['id'], title, _isPublic, cards);
+      }
+    } catch (e) {
+      _showMessage('Could not save set: $e');
+      setState(() => _saving = false);
+      return;
+    }
     if (!mounted) return;
     Navigator.pop(context, true);
   }
@@ -84,7 +115,7 @@ class _SetEditorPageState extends State<SetEditorPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New study set'),
+        title: Text(widget.set == null ? 'New study set' : 'Edit study set'),
         actions: [
           TextButton(
             onPressed: _saving ? null : _save,

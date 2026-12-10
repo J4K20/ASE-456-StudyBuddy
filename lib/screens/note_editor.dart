@@ -29,7 +29,7 @@ class _NoteEditorPageState extends State<NoteEditorPage> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -38,12 +38,15 @@ class _NoteEditorPageState extends State<NoteEditorPage> {
       return;
     }
 
-    NoteService.saveNote(
-      title,
-      _content,
-      id: widget.note?.id,
-    );
-
+    try {
+      await NoteService.saveNote(title, _content, id: widget.note?.id);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not save note: $e')));
+      return;
+    }
+    if (!mounted) return;
     Navigator.pop(context, true);
   }
 

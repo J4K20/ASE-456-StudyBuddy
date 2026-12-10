@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_buddy/main.dart';
 import 'package:study_buddy/screens/upload_screen.dart';
+import 'package:study_buddy/widgets/new_set_sheet.dart';
 import 'package:study_buddy/widgets/swipe_to_delete.dart';
 
 Widget swipeList(Future<void> Function() onDelete) => MaterialApp(
@@ -82,5 +83,29 @@ void main() {
       find.widgetWithText(ElevatedButton, 'Convert'),
     );
     expect(convert.onPressed, isNull);
+  });
+
+  testWidgets('the new set sheet offers AI and manual creation', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showNewSetOptions(context),
+            child: const Text('New'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('New'));
+    await tester.pumpAndSettle();
+    expect(find.text('New Flashcard Set'), findsOneWidget);
+    expect(find.text('AI PDF Converter'), findsOneWidget);
+    expect(find.text('Manual Creation'), findsOneWidget);
+
+    await tester.tap(find.text('AI PDF Converter'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UploadScreen), findsOneWidget);
   });
 }

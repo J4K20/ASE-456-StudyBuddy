@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:study_buddy/study_item.dart';
 
 import 'set_page.dart';
+import '../widgets/new_set_sheet.dart';
 import '../widgets/set_list.dart';
-import 'set_editor.dart';
 import 'profile.dart';
 import 'upload_screen.dart';
 
@@ -83,9 +83,12 @@ class _HomeScreenState extends State<HomeScreen> {
             title: Text('Search needs a connection to the server'),
           );
         } else if (snapshot.data!.isEmpty) {
-          content = const ListTile(
-            title: Text('No matching flashcard sets or quizzes'),
-          );
+          final kind = switch (_filterTypes[_selectedFilter]) {
+            StudyItemType.set => 'flashcard sets',
+            StudyItemType.quiz => 'quizzes',
+            _ => 'flashcard sets or quizzes',
+          };
+          content = ListTile(title: Text('No matching public $kind'));
         } else {
           content = Column(
             children: [
@@ -360,7 +363,7 @@ class _HomeScreenState extends State<HomeScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) {
+      builder: (sheetContext) {
         return Padding(
           padding: const EdgeInsets.all(20.0),
           child: Column(
@@ -375,29 +378,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 leading: const Icon(Icons.note_add, color: Colors.blue),
                 title: const Text('Text Note (Markdown)'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   Navigator.pushNamed(context, '/notes/create');
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.style, color: Colors.orange),
                 title: const Text('Flashcard Deck'),
-                onTap: () async {
-                  Navigator.pop(context);
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SetEditorPage(),
-                    ),
-                  );
-                  _reloadSets();
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  showNewSetOptions(context);
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.quiz, color: Colors.green),
                 title: const Text('Interactive Quiz'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   Navigator.pushNamed(context, '/quizzes/create');
                 },
               ),
